@@ -1,21 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/lib/auth';
 import { theme } from '@/lib/theme';
 import { Bell, ShieldCheck, TrendingUp, Wallet } from 'lucide-react-native';
 
 export default function LoginScreen() {
-  const { signInWithGoogle, continueAsGuest, loading } = useAuth();
+  const { signInWithGoogle, continueAsGuest, loading, session } = useAuth();
+
+  useEffect(() => {
+    if (session) setWaitingForGoogle(false);
+  }, [session]);
   const [busy, setBusy] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
+  const [waitingForGoogle, setWaitingForGoogle] = useState(false);
 
   const handleSignIn = async () => {
     setBusy(true);
+    setWaitingForGoogle(true);
     try {
       await signInWithGoogle();
     } catch (err: any) {
-      // surfaced via auth context logs
+      setWaitingForGoogle(false);
     } finally {
       setBusy(false);
     }
@@ -79,6 +85,12 @@ export default function LoginScreen() {
 
       {guestError ? (
         <Text style={styles.guestError}>{guestError}</Text>
+      ) : null}
+
+      {waitingForGoogle ? (
+        <Text style={styles.googleHint}>
+          A new tab opened for Google sign-in. Complete it there — you'll come back here automatically.
+        </Text>
       ) : null}
 
       <Text style={styles.footnote}>
@@ -257,5 +269,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 16,
     paddingHorizontal: 20,
+  },
+  googleHint: {
+    color: theme.primaryLight,
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 12,
+    paddingHorizontal: 24,
   },
 });

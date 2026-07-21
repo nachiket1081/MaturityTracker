@@ -34,7 +34,7 @@ async function getOrCreateGuestCredentials(): Promise<{ email: string; password:
   if (email && password) return { email, password };
 
   const id = randomId();
-  email = `guest_${id}@maturitytrack.local`;
+  email = `guest_${id}@maturitytrack.app`;
   password = randomId(24) + 'A1!';
 
   if (Platform.OS !== 'web' && await SecureStore.isAvailableAsync()) {
@@ -121,11 +121,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : makeRedirectUri({ path: 'auth/callback' });
 
       if (Platform.OS === 'web') {
-        const { error } = await supabase.auth.signInWithOAuth({
+        // The Bolt preview runs inside an iframe. Supabase's auth callback sets
+        // X-Frame-Options: DENY, so navigating the iframe to the callback URL
+        // throws "refused to connect". Open the OAuth flow in a new top-level
+        // browser tab instead. The new tab isn't framed, so the callback loads,
+        // sets the session in localStorage (shared across same-origin tabs),
+        // and redirects back to /auth/callback in this tab. Supabase's cross-tab
+        // storage listener then picks up the session here.
+        const { data, error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
-          options: { redirectTo },
+          options: { redirectTo, skipBrowserRedirect: true },
         });
         if (error) throw error;
+        if (data?.url) {
+          if (typeof window !== 'undefined') {
+            window.open(data.url, '_blank', 'noopener,noreferrer');
+          }
+        }
         return;
       }
 
@@ -178,31 +190,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return; // onAuthStateChange will pick up the session
       }
 
-      // 2. Fall back to a persistent guest email/password account.
+      // 2. Fall back to a persistent guest email/password account. The edge function
+      //    handles signup + auto-confirming the email (in case email confirmation is ON)
+      //    + signing in, then returns access/refresh tokens we can use to set the session.
       const { email, password } = await getOrCreateGuestCredentials();
 
-      // Try signing in first (account may already exist from a previous session).
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (!signInError) return;
-
-      // If sign-in failed because the account doesn't exist, sign up.
-      if (signInError.message.toLowerCase().includes('invalid login') ||
-          signInError.message.toLowerCase().includes('not confirmed') === false) {
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { data: { full_name: 'Guest', provider: 'guest' } },
-        });
-        if (signUpError) throw signUpError;
-        // Email confirmation is OFF by default in Bolt's Supabase, so this should
-        // immediately create a session. If not, try signing in once more.
-        if (!signUpData.session) {
-          const { error: retryError } = await supabase.auth.signInWithPassword({ email, password });
-          if (retryError) throw retryError;
-        }
-      } else {
-        throw signInError;
+      const { data, error } = await supabase.functions.invoke('guest-signup', {
+        body: { email, password },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.access_token || !data?.refresh_token) {
+        throw new Error('Guest sign-in did not return a session');
       }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_in: data.expires_in,
+      } as any);
+      if (sessionError) throw sessionError;
+      // onAuthStateChange will fire and update state.
     } catch (err: any) {
       console.warn('Guest sign-in error:', err?.message ?? err);
       throw err;

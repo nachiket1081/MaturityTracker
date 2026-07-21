@@ -18,7 +18,17 @@ export default function AuthCallback() {
       if (cancelled) return;
 
       if (data.session) {
-        // Small delay so onAuthStateChange in the root layout fires first.
+        // If this page is open in a popup/new tab (opened via window.open for OAuth
+        // in the framed Bolt preview), close it and let the original tab pick up
+        // the session via Supabase's cross-tab storage listener.
+        if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
+          try {
+            window.opener.focus();
+          } catch {}
+          setTimeout(() => window.close(), 100);
+          return;
+        }
+        // Otherwise (same-tab navigation), redirect into the app.
         setTimeout(() => router.replace('/(tabs)'), 200);
       } else {
         // Sometimes the session isn't set yet — wait briefly and retry.
@@ -26,6 +36,13 @@ export default function AuthCallback() {
           const { data: retry } = await supabase.auth.getSession();
           if (cancelled) return;
           if (retry.session) {
+            if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
+              try {
+                window.opener.focus();
+              } catch {}
+              setTimeout(() => window.close(), 100);
+              return;
+            }
             router.replace('/(tabs)');
           } else {
             setError('Sign-in timed out. Please try again.');
