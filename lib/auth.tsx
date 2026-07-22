@@ -115,63 +115,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setLoading(true);
 
-      const redirectTo =
-        Platform.OS === 'web' && typeof window !== 'undefined'
-          ? window.location.origin + '/auth/callback'
-          : makeRedirectUri({ path: 'auth/callback' });
-
-      if (Platform.OS === 'web') {
-        // The Bolt preview runs inside an iframe. Supabase's auth callback sets
-        // X-Frame-Options: DENY, so navigating the iframe to the callback URL
-        // throws "refused to connect". Open the OAuth flow in a new top-level
-        // browser tab instead. The new tab isn't framed, so the callback loads,
-        // sets the session in localStorage (shared across same-origin tabs),
-        // and redirects back to /auth/callback in this tab. Supabase's cross-tab
-        // storage listener then picks up the session here.
-        const { data, error } = await supabase.auth.signInWithOAuth({
-          provider: 'google',
-          options: { redirectTo, skipBrowserRedirect: true },
-        });
-        if (error) throw error;
-        if (data?.url) {
-          if (typeof window !== 'undefined') {
-            window.open(data.url, '_blank', 'noopener,noreferrer');
-          }
-        }
-        return;
-      }
+      // Always use Supabase's callback URL for OAuth redirect
+      // (Google only accepts real domains, not custom schemes)
+      // Supabase handles deep linking to the app automatically
+      const redirectTo = 'https://cskewfvgtlruxncrstgd.supabase.co/auth/v1/callback';
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo,
-          skipBrowserRedirect: true,
+          skipBrowserRedirect: false, // Let native handler take over
         },
       });
 
       if (error) throw error;
       if (!data?.url) throw new Error('No OAuth URL returned');
 
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      // Open OAuth URL in native browser
+      // Supabase will handle the deep link callback automatically
+      const result = await WebBrowser.openAuthSessionAsync(
+        data.url,
+        redirectTo
+      );
 
-      if (result.type === 'success' && 'url' in result) {
-        const url = new URL(result.url);
-        const params = new URLSearchParams(url.hash.replace(/^#/, ''));
-        const access_token = params.get('access_token');
-        const refresh_token = params.get('refresh_token');
-        const expires_in = params.get('expires_in');
-        const token_type = params.get('token_type');
-
-        if (access_token && refresh_token) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token,
-            refresh_token,
-            expires_in: expires_in ? parseInt(expires_in, 10) : undefined,
-            token_type: token_type ?? 'bearer',
-          } as any);
-          if (sessionError) throw sessionError;
-        }
+      if (result.type === 'dismiss') {
+        throw new Error('User canceled OAuth flow');
       }
+      // Session is set automatically by auth state listener
     } catch (err: any) {
       console.warn('Google sign-in error:', err?.message ?? err);
       throw err;

@@ -1,15 +1,17 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { theme } from '@/lib/theme';
 import { Investment } from '@/lib/supabase';
 import { categoryMeta, daysUntil, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, Pencil, Trash2 } from 'lucide-react-native';
 
 interface Props {
   investment: Investment;
   onPress?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
-export function InvestmentCard({ investment: inv, onPress }: Props) {
+export function InvestmentCard({ investment: inv, onPress, onEdit, onDelete }: Props) {
   const dUntil = daysUntil(inv.maturity_date);
   const matured = dUntil < 0;
   const dueSoon = dUntil >= 0 && dUntil <= 2;
@@ -65,7 +67,20 @@ export function InvestmentCard({ investment: inv, onPress }: Props) {
           <Text style={styles.footerText}>Matures {formatDate(inv.maturity_date)}</Text>
         </View>
       </View>
-      <ChevronRight color={theme.textMuted} size={20} style={styles.chevron} />
+
+      <View style={styles.actions}>
+        {onEdit ? (
+          <TouchableOpacity onPress={onEdit} style={styles.iconBtn}>
+            <Pencil color={theme.textMuted} size={18} />
+          </TouchableOpacity>
+        ) : null}
+        {onDelete ? (
+          <TouchableOpacity onPress={onDelete} style={styles.iconBtn}>
+            <Trash2 color={theme.error} size={18} />
+          </TouchableOpacity>
+        ) : null}
+        <ChevronRight color={theme.textMuted} size={20} style={styles.chevron} />
+      </View>
     </Pressable>
   );
 }
@@ -73,12 +88,13 @@ export function InvestmentCard({ investment: inv, onPress }: Props) {
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    backgroundColor: theme.surface,
+    // backgroundColor: theme.surface,
     borderRadius: 16,
     marginBottom: 12,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: theme.border,
+    backgroundColor: 'blue'
   },
   leftBar: {
     width: 4,
@@ -165,8 +181,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Regular',
     fontSize: 11,
   },
-  chevron: {
+  actions: {
     alignSelf: 'center',
-    marginRight: 12,
+    marginRight: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  iconBtn: {
+    padding: 8,
+    marginHorizontal: 2,
+    borderRadius: 8,
+  },
+  chevron: {
+    marginLeft: 4,
   },
 });

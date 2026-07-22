@@ -19,7 +19,10 @@
         "foregroundImage": "./assets/images/icon.png",
         "backgroundColor": "#0B1220"
       },
-      "permissions": ["NOTIFICATIONS", "VIBRATE"]
+      "permissions": [
+        "NOTIFICATIONS",
+        "VIBRATE"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -37,8 +40,12 @@
     },
     "extra": {
       "eas": {
-        "projectId": ""
-      }
-    }
+        "projectId": "d71c6669-2e6b-425d-9155-44807e278944"
+      },
+      "router": {},
+      "EXPO_PUBLIC_SUPABASE_URL": "https://cskewfvgtlruxncrstgd.supabase.co",
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_MZOUR8Eie4Wc_nJ_ppcNFg_GhpLkmAa"
+    },
+    "owner": "warmuc"
   }
 }

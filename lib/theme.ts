@@ -13,6 +13,7 @@ export const theme = {
   error: '#EF4444',
   fd: '#3B82F6',
   rd: '#10B981',
+  textSecondary: '#B8B8B8',
 } as const;
 
 export type Theme = typeof theme;
