@@ -33,6 +33,9 @@ function writeStore(store: NotificationStore) {
   if (Platform.OS !== 'web') return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('maturity-notifications-changed'));
+    }
   } catch {
     // ignore
   }

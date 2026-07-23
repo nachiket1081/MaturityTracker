@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, TextInput, Alert } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '@/components/Header';
@@ -13,7 +13,7 @@ import { Plus } from 'lucide-react-native';
 type Filter = 'ALL' | InvestmentCategory;
 
 export default function InvestmentsScreen() {
-  const { investments, loading, error, refetch, deleteInvestment } = useInvestments();
+  const { investments, loading, error, refetch } = useInvestments();
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [search, setSearch] = useState('');
@@ -42,31 +42,10 @@ export default function InvestmentsScreen() {
   const totals = useMemo(() => {
     const totalInvested = investments.reduce((s, inv) => s + totalInvestedCalc(inv), 0);
     const upcoming = [...investments]
-      .filter((i) => new Date(i.maturity_date) >= new Date(new Date().toISOString().slice(0,10)))
+      .filter((i) => new Date(i.maturity_date) >= new Date(new Date().toISOString().slice(0, 10)))
       .sort((a, b) => new Date(a.maturity_date).getTime() - new Date(b.maturity_date).getTime())[0];
     return { totalInvested, upcoming };
   }, [investments]);
-
-  const handleEdit = (id: string) => {
-    router.push(`/investment/${id}`);
-  };
-
-  const handleDelete = async (id: string) => {
-    Alert.alert('Delete investment?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteInvestment(id);
-          } catch (err: any) {
-            Alert.alert('Error', err?.message ?? 'Failed to delete');
-          }
-        },
-      },
-    ]);
-  };
 
   return (
     <View style={styles.screen}>
@@ -74,13 +53,15 @@ export default function InvestmentsScreen() {
 
       {/* Summary header */}
       <View style={styles.summary}>
-        <View>
+        <View style={styles.summaryCol}>
           <Text style={styles.summaryLabel}>Total invested</Text>
           <Text style={styles.summaryValue}>₹{Math.round(totals.totalInvested).toLocaleString('en-IN')}</Text>
         </View>
-        <View>
+        <View style={styles.summaryCol}>
           <Text style={styles.summaryLabel}>Next maturity</Text>
-          <Text style={styles.summaryValue}>{totals.upcoming ? `${totals.upcoming.institution} • ${totals.upcoming.maturity_date}` : '—'}</Text>
+          <Text style={styles.summaryValue} numberOfLines={1}>
+            {totals.upcoming ? `${totals.upcoming.institution} • ${totals.upcoming.maturity_date}` : '—'}
+          </Text>
         </View>
       </View>
 
@@ -95,7 +76,7 @@ export default function InvestmentsScreen() {
         />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom : 12, paddingVertical: 6, marginBottom: 6, marginTop: 6, backgroundColor: 'white'  }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, paddingVertical: 6 }}>
         <Pressable
           style={[styles.filterPill, filter === 'ALL' && styles.filterPillActive]}
           onPress={() => setFilter('ALL')}>
@@ -121,7 +102,8 @@ export default function InvestmentsScreen() {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100,  backgroundColor: 'red' }}
+        style={styles.list}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100, flexGrow: 0 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={refetch} tintColor={theme.primaryLight} />}
         ListEmptyComponent={
           loading ? (
@@ -154,16 +136,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.bg,
   },
+  list: {
+    flex: 1,
+  },
   summary: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 12,
     backgroundColor: theme.surface,
-    margin: 12,
+    marginHorizontal: 12,
+    marginBottom: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.border,
+  },
+  summaryCol: {
+    flex: 1,
   },
   summaryLabel: {
     color: theme.textMuted,
@@ -189,32 +178,32 @@ const styles = StyleSheet.create({
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
-
-    alignContent: 'center',
     paddingHorizontal: 16,
     height: 36,
     borderRadius: 18,
     backgroundColor: theme.surface,
     borderWidth: 1,
     borderColor: theme.border,
-    marginRight: 10,marginBottom: 6, marginTop: 6
+    marginRight: 10,
+    gap: 6,
   },
-
   filterPillActive: {
-    backgroundColor: `${theme.primary}20`, // subtle tint
+    backgroundColor: `${theme.primary}20`,
     borderColor: theme.primary,
   },
-
+  filterDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
   filterText: {
     fontSize: 14,
     fontFamily: 'Inter-SemiBold',
     color: theme.textSecondary,
   },
-
   filterTextActive: {
     color: theme.primary,
   },
-  filterDot: { width: 8, height: 8, borderRadius: 4, paddingHorizontal : 4, marginRight: 6 },
   errorBox: {
     marginHorizontal: 20,
     backgroundColor: 'rgba(239,68,68,0.12)',
@@ -256,6 +245,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: theme.primary,
     alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: theme.primary,
     shadowOpacity: 0.4,
     shadowRadius: 12,

@@ -124,6 +124,8 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
     setSubmitting(true);
     try {
       await onSubmit(values);
+      setValues(toFormValues(initial));
+      setErrors({});
     } catch (err: any) {
       setSubmitError(err?.message ?? 'Failed to save');
     } finally {

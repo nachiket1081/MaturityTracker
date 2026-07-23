@@ -55,6 +55,13 @@ export default function SettingsScreen() {
 
   useFocusEffect(refresh);
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handler = () => refresh();
+    window.addEventListener('maturity-notifications-changed', handler);
+    return () => window.removeEventListener('maturity-notifications-changed', handler);
+  }, [refresh]);
+
   const update = (key: keyof Prefs, value: boolean) => {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
