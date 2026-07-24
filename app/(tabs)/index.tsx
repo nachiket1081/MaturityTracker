@@ -148,6 +148,7 @@ export default function DashboardScreen() {
           <FlatList
             data={upcoming}
             keyExtractor={(item) => item.id}
+            ItemSeparatorComponent={() => <View style={{ height: 4 }} />}
             renderItem={({ item }) => (
               <InvestmentCard investment={item} onPress={() => router.push(`/investment/${item.id}`)} />
             )}

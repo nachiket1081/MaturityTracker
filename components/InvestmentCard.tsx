@@ -71,6 +71,7 @@ export function InvestmentCard({ investment: inv, onPress }: Props) {
 
 const styles = StyleSheet.create({
   card: {
+    marginHorizontal: 20,
     backgroundColor: theme.surface,
     borderRadius: 16,
     padding: 16,

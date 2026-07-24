@@ -76,7 +76,7 @@ export default function InvestmentsScreen() {
         />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, paddingVertical: 6 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, paddingVertical: 6,  marginBottom: 8}}>
         <Pressable
           style={[styles.filterPill, filter === 'ALL' && styles.filterPillActive]}
           onPress={() => setFilter('ALL')}>
@@ -102,12 +102,11 @@ export default function InvestmentsScreen() {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
-        style={styles.list}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100, flexGrow: 0 }}
+        contentContainerStyle={{ paddingBottom: 100, marginTop: 20}}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={refetch} tintColor={theme.primaryLight} />}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={theme.primaryLight} style={{ marginTop: 32 }} />
+            <ActivityIndicator color={theme.primaryLight} style={{ marginTop: 32}} />
           ) : (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>No investments yet</Text>
@@ -145,7 +144,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     backgroundColor: theme.surface,
-    marginHorizontal: 12,
+    marginHorizontal: 20,
     marginBottom: 12,
     borderRadius: 12,
     borderWidth: 1,
@@ -184,6 +183,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
     borderWidth: 1,
     borderColor: theme.border,
+    alignContent: 'center',
     marginRight: 10,
     gap: 6,
   },
