@@ -13,6 +13,8 @@ import { useFrameworkReady } from '@/hooks/useFrameworkReady';
 import { NotificationBanner } from '@/components/NotificationBanner';
 import { pollDueNotifications, ScheduledNotification } from '@/lib/notifications';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { AppLockProvider, useAppLock } from '@/lib/appLock';
+import { LockScreen } from '@/components/LockScreen';
 import { ActivityIndicator, View } from 'react-native';
 import { theme } from '@/lib/theme';
 
@@ -22,6 +24,7 @@ function AppShell() {
   useFrameworkReady();
   const [banners, setBanners] = useState<ScheduledNotification[]>([]);
   const { session, loading } = useAuth();
+  const { isLocked } = useAppLock();
   const segments = useSegments();
   const router = useRouter();
 
@@ -79,6 +82,12 @@ function AppShell() {
     );
   }
 
+  // Only show the lock screen once we know there's a valid session to protect —
+  // no point locking the login screen itself.
+  if (session && isLocked) {
+    return <LockScreen />;
+  }
+
   return (
     <>
       <Stack screenOptions={{ headerShown: false }}>
@@ -97,7 +106,9 @@ function AppShell() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <AppShell />
+      <AppLockProvider>
+        <AppShell />
+      </AppLockProvider>
     </AuthProvider>
   );
 }
