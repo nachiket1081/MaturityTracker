@@ -6,7 +6,7 @@ import { InvestmentCard } from '@/components/InvestmentCard';
 import { useInvestments } from '@/hooks/useInvestments';
 import { useAuth } from '@/lib/auth';
 import { theme } from '@/lib/theme';
-import { CATEGORIES, categoryMeta, daysUntil, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
+import { CATEGORIES, categoryMeta, daysUntil, formatCurrency, formatDate, isMatured, maturityAmount, totalInvested } from '@/lib/finance';
 import { CalendarClock, Plus, TrendingUp, Wallet } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
@@ -26,6 +26,7 @@ export default function DashboardScreen() {
     let invested = 0;
     let maturity = 0;
     for (const inv of investments) {
+      if (isMatured(inv)) continue; // matured investments no longer count toward active totals
       invested += totalInvested(inv);
       maturity += inv.maturity_amount ?? maturityAmount(inv);
     }

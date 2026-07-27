@@ -6,7 +6,7 @@ import { Header } from '@/components/Header';
 import { InvestmentCard } from '@/components/InvestmentCard';
 import { useInvestments } from '@/hooks/useInvestments';
 import { theme } from '@/lib/theme';
-import { CATEGORIES, totalInvested as totalInvestedCalc } from '@/lib/finance';
+import { CATEGORIES, isMatured, totalInvested as totalInvestedCalc } from '@/lib/finance';
 import { InvestmentCategory } from '@/lib/supabase';
 import { Plus } from 'lucide-react-native';
 
@@ -40,7 +40,9 @@ export default function InvestmentsScreen() {
   }, [investments]);
 
   const totals = useMemo(() => {
-    const totalInvested = investments.reduce((s, inv) => s + totalInvestedCalc(inv), 0);
+    const totalInvested = investments
+      .filter((inv) => !isMatured(inv))
+      .reduce((s, inv) => s + totalInvestedCalc(inv), 0);
     const upcoming = [...investments]
       .filter((i) => new Date(i.maturity_date) >= new Date(new Date().toISOString().slice(0, 10)))
       .sort((a, b) => new Date(a.maturity_date).getTime() - new Date(b.maturity_date).getTime())[0];

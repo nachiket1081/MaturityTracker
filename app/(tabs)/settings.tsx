@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '@/components/Header';
 import { theme } from '@/lib/theme';
@@ -21,10 +22,9 @@ const DEFAULT_PREFS: Prefs = {
   emailPhase2: false,
 };
 
-function readPrefs(): Prefs {
-  if (Platform.OS !== 'web') return DEFAULT_PREFS;
+async function readPrefs(): Promise<Prefs> {
   try {
-    const raw = localStorage.getItem(PREF_KEY);
+    const raw = await AsyncStorage.getItem(PREF_KEY);
     if (!raw) return DEFAULT_PREFS;
     return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
   } catch {
@@ -32,10 +32,9 @@ function readPrefs(): Prefs {
   }
 }
 
-function writePrefs(p: Prefs) {
-  if (Platform.OS !== 'web') return;
+async function writePrefs(p: Prefs): Promise<void> {
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    await AsyncStorage.setItem(PREF_KEY, JSON.stringify(p));
   } catch {
     // ignore
   }
@@ -46,21 +45,16 @@ export default function SettingsScreen() {
   const [notifications, setNotifications] = useState<ScheduledNotification[]>([]);
 
   useEffect(() => {
-    setPrefs(readPrefs());
+    readPrefs().then(setPrefs);
   }, []);
 
   const refresh = useCallback(() => {
-    setNotifications(getAllNotifications().sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)));
+    getAllNotifications().then((list) => {
+      setNotifications([...list].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)));
+    });
   }, []);
 
   useFocusEffect(refresh);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const handler = () => refresh();
-    window.addEventListener('maturity-notifications-changed', handler);
-    return () => window.removeEventListener('maturity-notifications-changed', handler);
-  }, [refresh]);
 
   const update = (key: keyof Prefs, value: boolean) => {
     const next = { ...prefs, [key]: value };
@@ -172,8 +166,8 @@ export default function SettingsScreen() {
             </View>
             <Pressable
               style={styles.clearBtn}
-              onPress={() => {
-                clearAllNotifications();
+              onPress={async () => {
+                await clearAllNotifications();
                 refresh();
               }}>
               <Trash color={theme.error} size={16} />

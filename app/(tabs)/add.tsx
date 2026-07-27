@@ -29,7 +29,7 @@ export default function AddScreen() {
       .single();
     if (error) throw new Error(error.message);
     if (data) {
-      syncNotificationsForInvestment(data as any);
+      await syncNotificationsForInvestment(data as any);
     }
     router.replace('/(tabs)/investments');
   };

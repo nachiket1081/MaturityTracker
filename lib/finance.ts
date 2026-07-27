@@ -167,6 +167,10 @@ export function buildInvestmentInput(input: Omit<InvestmentInput, 'maturity_date
   return { ...input, maturity_date, maturity_amount };
 }
 
+export function isMatured(inv: { maturity_date: string }): boolean {
+  return daysUntil(inv.maturity_date) < 0;
+}
+
 export function daysUntil(dateStr: string): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);

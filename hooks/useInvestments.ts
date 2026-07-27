@@ -26,7 +26,7 @@ export function useInvestments() {
     } else if (data) {
       setInvestments(data as Investment[]);
       for (const inv of data as Investment[]) {
-        syncNotificationsForInvestment(inv);
+        await syncNotificationsForInvestment(inv);
       }
     }
     setLoading(false);
@@ -39,7 +39,7 @@ export function useInvestments() {
   const deleteInvestment = useCallback(async (id: string) => {
     const { error } = await supabase.from('investments').delete().eq('id', id);
     if (error) throw new Error(error.message);
-    removeNotificationsForInvestment(id);
+    await removeNotificationsForInvestment(id);
     setInvestments((prev) => prev.filter((i) => i.id !== id));
   }, []);
 
