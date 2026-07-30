@@ -1,4 +1,6 @@
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { Investment } from './supabase';
 import { daysUntil } from './finance';
 
@@ -18,10 +20,43 @@ interface NotificationStore {
   notifications: ScheduledNotification[];
 }
 
-function readStore(): NotificationStore {
-  if (Platform.OS !== 'web') return { notifications: [] };
+// Controls how notifications behave while the app is open.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+let permissionChecked = false;
+
+async function ensurePermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+
+  const existing = await Notifications.getPermissionsAsync();
+  let granted = existing.granted;
+
+  if (!granted && !permissionChecked) {
+    permissionChecked = true;
+    const requested = await Notifications.requestPermissionsAsync();
+    granted = requested.granted;
+  }
+
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('maturity-reminders', {
+      name: 'Maturity Reminders',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+
+  return granted;
+}
+
+async function readStore(): Promise<NotificationStore> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return { notifications: [] };
     return JSON.parse(raw) as NotificationStore;
   } catch {
@@ -29,75 +64,114 @@ function readStore(): NotificationStore {
   }
 }
 
-function writeStore(store: NotificationStore) {
-  if (Platform.OS !== 'web') return;
+async function writeStore(store: NotificationStore): Promise<void> {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('maturity-notifications-changed'));
-    }
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch {
-    // ignore
+    // ignore write failures — the in-app list just won't reflect the latest state
   }
 }
 
-export function getPendingNotifications(): ScheduledNotification[] {
-  return readStore().notifications.filter((n) => !n.fired);
+export async function getPendingNotifications(): Promise<ScheduledNotification[]> {
+  const store = await readStore();
+  return store.notifications.filter((n) => !n.fired);
 }
 
-export function getAllNotifications(): ScheduledNotification[] {
-  return readStore().notifications;
+export async function getAllNotifications(): Promise<ScheduledNotification[]> {
+  const store = await readStore();
+  return store.notifications;
 }
 
-export function clearAllNotifications() {
-  writeStore({ notifications: [] });
+export async function clearAllNotifications(): Promise<void> {
+  await writeStore({ notifications: [] });
+  if (Platform.OS !== 'web') {
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch {
+      // ignore
+    }
+  }
 }
 
-export function syncNotificationsForInvestment(inv: Investment) {
-  const store = readStore();
-  // Remove existing notifications for this investment
-  store.notifications = store.notifications.filter((n) => n.investmentId !== inv.id);
+export async function syncNotificationsForInvestment(inv: Investment): Promise<void> {
+  // Clear any existing reminders for this investment first — both the stored
+  // record and, on native, the actual OS-scheduled notification — so re-syncing
+  // (e.g. after an edit) doesn't create duplicates.
+  await removeNotificationsForInvestment(inv.id);
 
+  const store = await readStore();
   const d = daysUntil(inv.maturity_date);
-  // Schedule 2-day-before and day-of notifications, but only if they're still in the future.
+
   const triggers: { key: string; offset: number }[] = [
     { key: 'maturity-2d', offset: -2 },
     { key: 'maturity-0d', offset: 0 },
   ];
 
+  const canScheduleNative = Platform.OS !== 'web' ? await ensurePermission() : false;
+
   for (const t of triggers) {
     const targetDay = d + t.offset;
-    // Only schedule if it's today or in the future (targetDay >= 0).
-    // If targetDay === 0, it should fire today.
-    if (targetDay >= 0) {
-      const targetDate = new Date(inv.maturity_date + 'T09:00:00');
-      targetDate.setDate(targetDate.getDate() + t.offset);
-      const title = t.offset === -2 ? 'Maturity in 2 days' : 'Maturity today';
-      const body = `${inv.type} at ${inv.institution} matures on ${inv.maturity_date}`;
-      store.notifications.push({
-        id: `${inv.id}-${t.key}`,
-        investmentId: inv.id,
-        triggerKey: t.key,
-        title,
-        body,
-        scheduledFor: targetDate.toISOString(),
-        fired: false,
-      });
+    if (targetDay < 0) continue; // that reminder date has already passed
+
+    const targetDate = new Date(inv.maturity_date + 'T09:00:00');
+    targetDate.setDate(targetDate.getDate() + t.offset);
+
+    // Don't schedule something already in the past (e.g. today's 9am already went by).
+    if (targetDate.getTime() < Date.now() - 60_000) continue;
+
+    const title = t.offset === -2 ? 'Maturity in 2 days' : 'Maturity today';
+    const body = `${inv.type} at ${inv.institution} matures on ${inv.maturity_date}`;
+    const identifier = `${inv.id}-${t.key}`;
+
+    store.notifications.push({
+      id: identifier,
+      investmentId: inv.id,
+      triggerKey: t.key,
+      title,
+      body,
+      scheduledFor: targetDate.toISOString(),
+      fired: false,
+    });
+
+    if (canScheduleNative) {
+      try {
+        await Notifications.scheduleNotificationAsync({
+          identifier,
+          content: { title, body },
+          trigger: targetDate,
+        });
+      } catch {
+        // If native scheduling fails, the reminder still shows in the in-app list below.
+      }
     }
   }
 
-  writeStore(store);
+  await writeStore(store);
 }
 
-export function removeNotificationsForInvestment(investmentId: string) {
-  const store = readStore();
+export async function removeNotificationsForInvestment(investmentId: string): Promise<void> {
+  const store = await readStore();
+  const toRemove = store.notifications.filter((n) => n.investmentId === investmentId);
   store.notifications = store.notifications.filter((n) => n.investmentId !== investmentId);
-  writeStore(store);
+  await writeStore(store);
+
+  if (Platform.OS !== 'web') {
+    for (const n of toRemove) {
+      try {
+        await Notifications.cancelScheduledNotificationAsync(n.id);
+      } catch {
+        // ignore — nothing to cancel, or already fired
+      }
+    }
+  }
 }
 
-// Returns any notifications that should fire now (scheduled time has passed and not yet fired).
-export function pollDueNotifications(): ScheduledNotification[] {
-  const store = readStore();
+// Web-only in-app polling fallback. On native, real OS notifications handle this instead,
+// so there's nothing to poll for.
+export async function pollDueNotifications(): Promise<ScheduledNotification[]> {
+  if (Platform.OS !== 'web') return [];
+
+  const store = await readStore();
   const now = Date.now();
   const due: ScheduledNotification[] = [];
   let changed = false;
@@ -108,6 +182,6 @@ export function pollDueNotifications(): ScheduledNotification[] {
       changed = true;
     }
   }
-  if (changed) writeStore(store);
+  if (changed) await writeStore(store);
   return due;
 }

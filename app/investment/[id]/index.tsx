@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Stack } from 'expo-router';
 import { Header } from '@/components/Header';
 import { InvestmentForm, FormValues } from '@/components/InvestmentForm';
 import { supabase, Investment } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth';
 import { buildInvestmentInput, categoryMeta, daysUntil, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
 import { syncNotificationsForInvestment, removeNotificationsForInvestment } from '@/lib/notifications';
+import { pickReceiptImage, uploadReceipt, getReceiptSignedUrl, deleteReceipt } from '@/lib/receipts';
 import { theme } from '@/lib/theme';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Pencil, Trash2, Paperclip, X } from 'lucide-react-native';
 
 export default function InvestmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { user } = useAuth();
   const [inv, setInv] = useState<Investment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
 
   const fetch = useCallback(async () => {
     setLoading(true);
@@ -35,6 +41,65 @@ export default function InvestmentDetailScreen() {
   useEffect(() => {
     fetch();
   }, [fetch]);
+
+  useEffect(() => {
+    if (!inv?.receipt_path) {
+      setReceiptUrl(null);
+      return;
+    }
+    getReceiptSignedUrl(inv.receipt_path)
+      .then(setReceiptUrl)
+      .catch(() => setReceiptUrl(null));
+  }, [inv?.receipt_path]);
+
+  const handleAttachReceipt = async () => {
+    if (!inv || !user) return;
+    try {
+      setReceiptBusy(true);
+      const picked = await pickReceiptImage();
+      if (!picked) return; // user cancelled
+      const path = await uploadReceipt(user.id, inv.id, picked);
+      const { data, error } = await supabase
+        .from('investments')
+        .update({ receipt_path: path })
+        .eq('id', inv.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      setInv(data as Investment);
+    } catch (err: any) {
+      Alert.alert('Could not attach receipt', err?.message ?? 'Something went wrong');
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const handleRemoveReceipt = () => {
+    if (!inv?.receipt_path) return;
+    Alert.alert('Remove receipt?', 'This will delete the attached image.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteReceipt(inv.receipt_path!);
+            const { data, error } = await supabase
+              .from('investments')
+              .update({ receipt_path: null })
+              .eq('id', inv.id)
+              .select()
+              .single();
+            if (error) throw new Error(error.message);
+            setInv(data as Investment);
+            setReceiptUrl(null);
+          } catch (err: any) {
+            Alert.alert('Error', err?.message ?? 'Could not remove receipt');
+          }
+        },
+      },
+    ]);
+  };
 
   const handleUpdate = async (values: FormValues) => {
     if (!inv) return;
@@ -59,7 +124,7 @@ export default function InvestmentDetailScreen() {
     if (data) {
       const updated = data as Investment;
       setInv(updated);
-      syncNotificationsForInvestment(updated);
+      await syncNotificationsForInvestment(updated);
     }
     setEditing(false);
   };
@@ -77,7 +142,7 @@ export default function InvestmentDetailScreen() {
             Alert.alert('Error', error.message);
             return;
           }
-          removeNotificationsForInvestment(inv.id);
+          await removeNotificationsForInvestment(inv.id);
           router.replace('/(tabs)/investments');
         },
       },
@@ -165,9 +230,45 @@ export default function InvestmentDetailScreen() {
                 <Text style={styles.notesText}>{inv.notes}</Text>
               </View>
             ) : null}
+
+            <View style={styles.notesCard}>
+              <Text style={styles.notesLabel}>Receipt</Text>
+              {receiptUrl ? (
+                <>
+                  <Pressable onPress={() => setViewerOpen(true)}>
+                    <Image source={{ uri: receiptUrl }} style={styles.receiptThumb} resizeMode="cover" />
+                  </Pressable>
+                  <Pressable style={styles.receiptRemoveBtn} onPress={handleRemoveReceipt}>
+                    <Text style={styles.receiptRemoveText}>Remove receipt</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable style={styles.attachBtn} onPress={handleAttachReceipt} disabled={receiptBusy}>
+                  {receiptBusy ? (
+                    <ActivityIndicator color={theme.text} size="small" />
+                  ) : (
+                    <>
+                      <Paperclip color={theme.text} size={16} />
+                      <Text style={styles.attachText}>Attach receipt photo</Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
+            </View>
           </>
         )}
       </ScrollView>
+
+      <Modal visible={viewerOpen} transparent animationType="fade" onRequestClose={() => setViewerOpen(false)}>
+        <View style={styles.viewerBackdrop}>
+          <Pressable style={styles.viewerClose} onPress={() => setViewerOpen(false)}>
+            <X color={theme.text} size={22} />
+          </Pressable>
+          {receiptUrl ? (
+            <Image source={{ uri: receiptUrl }} style={styles.viewerImage} resizeMode="contain" />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -315,5 +416,56 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Regular',
     fontSize: 14,
     padding: 20,
+  },
+  attachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.primaryDark,
+    borderRadius: 12,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  attachText: {
+    color: theme.text,
+    fontFamily: 'Inter-Bold',
+    fontSize: 14,
+  },
+  receiptThumb: {
+    width: '100%',
+    height: 180,
+    borderRadius: 12,
+    backgroundColor: theme.surfaceAlt,
+  },
+  receiptRemoveBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+  },
+  receiptRemoveText: {
+    color: theme.error,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerImage: {
+    width: '100%',
+    height: '80%',
+  },
+  viewerClose: {
+    position: 'absolute',
+    top: 56,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
   },
 });

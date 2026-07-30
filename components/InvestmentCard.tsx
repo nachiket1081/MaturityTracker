@@ -2,14 +2,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/lib/theme';
 import { Investment } from '@/lib/supabase';
 import { categoryMeta, daysUntil, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, RefreshCw } from 'lucide-react-native';
 
 interface Props {
   investment: Investment;
   onPress?: () => void;
+  onReinvest?: () => void;
 }
 
-export function InvestmentCard({ investment: inv, onPress }: Props) {
+export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) {
   const dUntil = daysUntil(inv.maturity_date);
   const matured = dUntil < 0;
   const dueSoon = dUntil >= 0 && dUntil <= 2;
@@ -63,6 +64,18 @@ export function InvestmentCard({ investment: inv, onPress }: Props) {
         <Text style={styles.footerText}>Invested {formatCurrency(invested)}</Text>
         <Text style={styles.footerText}>{formatDate(inv.maturity_date)}</Text>
       </View>
+
+      {matured && onReinvest ? (
+        <Pressable
+          style={styles.reinvestBtn}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onReinvest();
+          }}>
+          <RefreshCw color={theme.text} size={14} />
+          <Text style={styles.reinvestText}>Reinvest</Text>
+        </Pressable>
+      ) : null}
 
       <ChevronRight color={theme.textMuted} size={18} style={styles.chevron} />
     </Pressable>
@@ -168,5 +181,20 @@ const styles = StyleSheet.create({
     right: 14,
     top: 16,
     opacity: 0.5,
+  },
+  reinvestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.primary,
+    borderRadius: 10,
+    paddingVertical: 9,
+    marginTop: 10,
+    gap: 6,
+  },
+  reinvestText: {
+    color: theme.text,
+    fontFamily: 'Inter-Bold',
+    fontSize: 13,
   },
 });

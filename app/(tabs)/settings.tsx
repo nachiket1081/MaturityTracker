@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '@/components/Header';
 import { theme } from '@/lib/theme';
 import { getAllNotifications, clearAllNotifications, ScheduledNotification } from '@/lib/notifications';
 import { formatDate } from '@/lib/finance';
-import { Bell, BellRing, Mail, Trash } from 'lucide-react-native';
+import { Bell, BellRing, Mail, Trash, FileText, Shield, ChevronRight } from 'lucide-react-native';
+
+const PRIVACY_POLICY_URL = 'https://sites.google.com/view/maturitytrack-privacy';
 
 const PREF_KEY = 'maturitytrack_prefs_v1';
 
@@ -41,6 +44,7 @@ async function writePrefs(p: Prefs): Promise<void> {
 }
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [notifications, setNotifications] = useState<ScheduledNotification[]>([]);
 
@@ -127,6 +131,34 @@ export default function SettingsScreen() {
               thumbColor="#fff"
             />
           </View>
+        </View>
+
+        <Text style={styles.sectionLabel}>Tools</Text>
+        <View style={styles.card}>
+          <Pressable style={styles.row} onPress={() => router.push('/tax-summary')}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconWrap, { backgroundColor: 'rgba(59,130,246,0.18)' }]}>
+                <FileText color={theme.primaryLight} size={18} />
+              </View>
+              <View>
+                <Text style={styles.rowTitle}>Tax Summary</Text>
+                <Text style={styles.rowSub}>Estimated interest income by financial year</Text>
+              </View>
+            </View>
+            <ChevronRight color={theme.textMuted} size={18} />
+          </Pressable>
+          <Pressable style={[styles.row, styles.notifBorder]} onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconWrap, { backgroundColor: 'rgba(154,166,194,0.18)' }]}>
+                <Shield color={theme.textMuted} size={18} />
+              </View>
+              <View>
+                <Text style={styles.rowTitle}>Privacy Policy</Text>
+                <Text style={styles.rowSub}>How your data is used</Text>
+              </View>
+            </View>
+            <ChevronRight color={theme.textMuted} size={18} />
+          </Pressable>
         </View>
 
         <Text style={styles.sectionLabel}>Scheduled Reminders ({pending.length})</Text>

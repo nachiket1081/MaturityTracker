@@ -47,6 +47,7 @@ export interface Investment {
   maturity_date: string;
   compounding: Compounding;
   maturity_amount: number | null;
+  receipt_path: string | null;
   notes: string | null;
   user_id: string;
   created_at: string;

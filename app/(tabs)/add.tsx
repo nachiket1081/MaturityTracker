@@ -1,14 +1,46 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Header } from '@/components/Header';
 import { InvestmentForm, FormValues } from '@/components/InvestmentForm';
-import { supabase } from '@/lib/supabase';
-import { buildInvestmentInput } from '@/lib/finance';
+import { supabase, Investment } from '@/lib/supabase';
+import { buildInvestmentInput, maturityAmount } from '@/lib/finance';
 import { syncNotificationsForInvestment } from '@/lib/notifications';
 import { theme } from '@/lib/theme';
 
 export default function AddScreen() {
   const router = useRouter();
+  const { reinvestFrom } = useLocalSearchParams<{ reinvestFrom?: string }>();
+  const [prefill, setPrefill] = useState<Investment | undefined>(undefined);
+  const [loadingPrefill, setLoadingPrefill] = useState(!!reinvestFrom);
+
+  useEffect(() => {
+    if (!reinvestFrom) {
+      setLoadingPrefill(false);
+      return;
+    }
+    (async () => {
+      const { data, error } = await supabase
+        .from('investments')
+        .select('*')
+        .eq('id', reinvestFrom)
+        .maybeSingle();
+      if (!error && data) {
+        const source = data as Investment;
+        const reinvestAmount = source.maturity_amount ?? maturityAmount(source);
+        // Prefill as a fresh investment: today's start date, principal = matured payout,
+        // same institution/category/rate/term/compounding as the source.
+        setPrefill({
+          ...source,
+          id: 'reinvest-draft',
+          principal: reinvestAmount,
+          start_date: new Date().toISOString().slice(0, 10),
+          notes: `Reinvested from previous ${source.type} at ${source.institution}`,
+        } as Investment);
+      }
+      setLoadingPrefill(false);
+    })();
+  }, [reinvestFrom]);
 
   const handleSubmit = async (values: FormValues) => {
     const input = buildInvestmentInput({
@@ -36,10 +68,17 @@ export default function AddScreen() {
 
   return (
     <View style={styles.screen}>
-      <Header title="Add Investment" subtitle="Record a new investment" />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
-        <InvestmentForm onSubmit={handleSubmit} submitLabel="Save Investment" />
-      </ScrollView>
+      <Header
+        title={reinvestFrom ? 'Reinvest' : 'Add Investment'}
+        subtitle={reinvestFrom ? 'Prefilled from your matured investment' : 'Record a new investment'}
+      />
+      {loadingPrefill ? (
+        <ActivityIndicator color={theme.primaryLight} style={{ marginTop: 40 }} />
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+          <InvestmentForm initial={prefill} onSubmit={handleSubmit} submitLabel={reinvestFrom ? 'Save Reinvestment' : 'Save Investment'} />
+        </ScrollView>
+      )}
     </View>
   );
 }

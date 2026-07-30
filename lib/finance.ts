@@ -171,6 +171,16 @@ export function isMatured(inv: { maturity_date: string }): boolean {
   return daysUntil(inv.maturity_date) < 0;
 }
 
+// Indian financial year: April 1 – March 31. Returns a label like "2025-26".
+export function financialYearOf(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  const year = d.getFullYear();
+  const month = d.getMonth(); // 0 = Jan
+  const startYear = month >= 3 ? year : year - 1; // April (index 3) onward = same FY start
+  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
+  return `${startYear}-${endYearShort}`;
+}
+
 export function daysUntil(dateStr: string): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
