@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { theme } from '@/lib/theme';
 import { Input } from './Field';
@@ -236,49 +236,55 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
 
       <Modal visible={bankPickerOpen} transparent animationType="slide" onRequestClose={() => setBankPickerOpen(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setBankPickerOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Select institution</Text>
-            <View style={styles.bankSearchBox}>
-              <Search color={theme.textMuted} size={16} />
-              <TextInput
-                value={bankSearch}
-                onChangeText={setBankSearch}
-                placeholder="Search bank, post office, NBFC..."
-                placeholderTextColor={theme.textMuted}
-                style={styles.bankSearchInput}
-                autoFocus
-              />
-            </View>
-            <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled">
-              {bankSearch.trim() ? (
-                <Pressable style={styles.pickerItem} onPress={() => pickInstitution(bankSearch.trim())}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.pickerItemLabel}>Use "{bankSearch.trim()}"</Text>
-                    <Text style={styles.pickerItemSub}>Not in the list? Add it as a custom entry</Text>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'android' ? 'height' : 'padding'}
+            style={{ width: '100%' }}>
+            <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.modalHandle} />
+              <Text style={styles.modalTitle}>Select institution</Text>
+              <View style={styles.bankSearchBox}>
+                <Search color={theme.textMuted} size={16} />
+                <TextInput
+                  value={bankSearch}
+                  onChangeText={setBankSearch}
+                  placeholder="Search bank, post office, NBFC..."
+                  placeholderTextColor={theme.textMuted}
+                  style={styles.bankSearchInput}
+                  autoFocus
+                />
+              </View>
+              <ScrollView style={{ maxHeight: 260 }} keyboardShouldPersistTaps="handled">
+                {bankSearch.trim() ? (
+                  <Pressable style={styles.pickerItem} onPress={() => pickInstitution(bankSearch.trim())}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pickerItemLabel}>Use "{bankSearch.trim()}"</Text>
+                      <Text style={styles.pickerItemSub}>Not in the list? Add it as a custom entry</Text>
+                    </View>
+                  </Pressable>
+                ) : null}
+                {institutionGroups.map(({ group, items }) => (
+                  <View key={group}>
+                    <Text style={styles.groupLabel}>{group}</Text>
+                    {items.map((i) => (
+                      <Pressable key={i.name} style={styles.pickerItem} onPress={() => pickInstitution(i.name)}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.pickerItemLabel}>{i.name}</Text>
+                        </View>
+                        {values.institution === i.name ? <Check color={theme.primaryLight} size={18} /> : null}
+                      </Pressable>
+                    ))}
                   </View>
-                </Pressable>
-              ) : null}
-              {institutionGroups.map(({ group, items }) => (
-                <View key={group}>
-                  <Text style={styles.groupLabel}>{group}</Text>
-                  {items.map((i) => (
-                    <Pressable key={i.name} style={styles.pickerItem} onPress={() => pickInstitution(i.name)}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.pickerItemLabel}>{i.name}</Text>
-                      </View>
-                      {values.institution === i.name ? <Check color={theme.primaryLight} size={18} /> : null}
-                    </Pressable>
-                  ))}
-                </View>
-              ))}
-              {institutionGroups.length === 0 && !bankSearch.trim() ? (
-                <Text style={styles.pickerItemSub}>Start typing to search…</Text>
-              ) : null}
-            </ScrollView>
-          </Pressable>
+                ))}
+                {institutionGroups.length === 0 && !bankSearch.trim() ? (
+                  <Text style={styles.pickerItemSub}>Start typing to search…</Text>
+                ) : null}
+              </ScrollView>
+            </Pressable>
+          </KeyboardAvoidingView>
         </Pressable>
       </Modal>
+
+      <Text style={styles.sectionTitle}>Investment Details</Text>
 
       <Input
         label={meta.principalLabel}
@@ -332,6 +338,8 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
         </View>
       ) : null}
 
+      <Text style={styles.sectionTitle}>Timeline</Text>
+
       <Text style={styles.label}>Start Date</Text>
       <Pressable style={[styles.dateField, errors.start_date && styles.dateFieldError]} onPress={openDatePicker}>
         <Calendar color={theme.textMuted} size={18} />
@@ -339,6 +347,13 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
           {/^\d{4}-\d{2}-\d{2}$/.test(values.start_date) ? formatDate(values.start_date) : 'Select a date'}
         </Text>
       </Pressable>
+
+      {preview ? (
+        <Text style={styles.timelineHint}>
+          Matures on {formatDate(preview.maturityDate)}
+        </Text>
+      ) : null}
+
       {errors.start_date ? <Text style={styles.errorText}>{errors.start_date}</Text> : null}
 
       {Platform.OS !== 'android' ? (
@@ -365,7 +380,7 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
       ) : null}
 
       <Input
-        label="Notes (optional)"
+        label="Add Notes (Optional)"
         value={values.notes}
         placeholder="Any reference or note"
         multiline
@@ -375,7 +390,7 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
 
       {preview ? (
         <View style={styles.previewCard}>
-          <Text style={styles.previewTitle}>Projected Maturity</Text>
+          <Text style={styles.previewTitle}>Investment Summary</Text>
           <View style={styles.previewRow}>
             <Text style={styles.previewLabel}>Maturity Date</Text>
             <Text style={styles.previewValue}>{formatDate(preview.maturityDate)}</Text>
@@ -409,6 +424,22 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
 }
 
 const styles = StyleSheet.create({
+
+  sectionTitle: {
+    color: theme.text,
+    fontFamily: 'Inter-Bold',
+    fontSize: 18,
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  timelineHint: {
+    color: theme.accent,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+
   label: {
     color: theme.textMuted,
     fontFamily: 'Inter-Bold',

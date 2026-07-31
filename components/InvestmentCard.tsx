@@ -25,9 +25,9 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
   const statusLabel = matured
     ? 'Matured'
     : dUntil === 0
-    ? 'Matures today'
+    ? 'Today'
     : dueSoon
-    ? `Matures in ${dUntil}d`
+    ? `${dUntil}d left`
     : `${dUntil}d left`;
 
   const statusColor = matured ? theme.error : dueSoon ? theme.warning : theme.textMuted;
@@ -36,32 +36,26 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
     <Pressable
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}>
-      <View style={styles.cardHeader}>
-        <View style={[styles.categoryPill, { backgroundColor: accent + '1A' }]}>
-          <View style={[styles.categoryDot, { backgroundColor: accent }]} />
-          <Text style={[styles.categoryText, { color: accent }]}>{meta.short}</Text>
+      <View style={styles.topRow}>
+        <View style={styles.typeGroup}>
+          <View style={[styles.dot, { backgroundColor: accent }]} />
+          <Text style={styles.institution} numberOfLines={1}>{inv.institution}</Text>
         </View>
-        <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+        <Text style={[styles.status, { color: statusColor }]}>{statusLabel}</Text>
       </View>
 
-      <Text style={styles.institution} numberOfLines={1}>{inv.institution}</Text>
+      <Text style={styles.category}>{meta.short}</Text>
 
       <View style={styles.valueRow}>
-        <View style={styles.valueBlock}>
-          <Text style={styles.valueLabel}>Maturity</Text>
-          <Text style={styles.maturityValue}>{formatCurrency(maturity)}</Text>
-        </View>
-        <View style={styles.valueBlockRight}>
-          <Text style={styles.valueLabel}>Gain</Text>
-          <Text style={[styles.gainValue, { color: gain >= 0 ? theme.accent : theme.error }]}>
-            {gain >= 0 ? '+' : ''}{formatCurrency(gain)}
-          </Text>
-          <Text style={styles.gainPct}>{gainPct.toFixed(1)}%</Text>
-        </View>
+        <Text style={styles.maturityValue}>{formatCurrency(maturity)}</Text>
+        <Text style={[styles.gainValue, { color: gain >= 0 ? theme.accent : theme.error }]}>
+          {gain >= 0 ? '+' : ''}{gainPct.toFixed(1)}%
+        </Text>
       </View>
 
-      <View style={styles.cardFooter}>
+      <View style={styles.footer}>
         <Text style={styles.footerText}>Invested {formatCurrency(invested)}</Text>
+        <Text style={styles.footerDot}>·</Text>
         <Text style={styles.footerText}>{formatDate(inv.maturity_date)}</Text>
       </View>
 
@@ -72,12 +66,12 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
             e.stopPropagation?.();
             onReinvest();
           }}>
-          <RefreshCw color={theme.text} size={14} />
+          <RefreshCw color={theme.primaryLight} size={13} />
           <Text style={styles.reinvestText}>Reinvest</Text>
         </Pressable>
-      ) : null}
-
-      <ChevronRight color={theme.textMuted} size={18} style={styles.chevron} />
+      ) : (
+        <ChevronRight color={theme.textMuted} size={16} style={styles.chevron} />
+      )}
     </Pressable>
   );
 }
@@ -86,115 +80,97 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 20,
     backgroundColor: theme.surface,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: theme.border,
-    position: 'relative',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 12,
   },
   cardPressed: {
     backgroundColor: theme.surfaceAlt,
-    borderColor: theme.primary,
   },
-  cardHeader: {
+  topRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
   },
-  categoryPill: {
+  typeGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    gap: 6,
+    flex: 1,
+    marginRight: 12,
+    gap: 8,
   },
-  categoryDot: {
-    width: 7,
-    height: 7,
+  dot: {
+    width: 8,
+    height: 8,
     borderRadius: 4,
-  },
-  categoryText: {
-    fontFamily: 'Inter-Bold',
-    fontSize: 11,
-  },
-  statusText: {
-    fontFamily: 'Inter-SemiBold',
-    fontSize: 12,
   },
   institution: {
     color: theme.text,
-    fontFamily: 'Inter-Bold',
-    fontSize: 17,
-    marginBottom: 14,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 16,
+    flexShrink: 1,
+  },
+  status: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 12,
+  },
+  category: {
+    color: theme.textMuted,
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+    marginTop: 2,
+    marginLeft: 16,
   },
   valueRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 12,
-  },
-  valueBlock: {
-    flex: 1,
-  },
-  valueBlockRight: {
-    alignItems: 'flex-end',
-  },
-  valueLabel: {
-    color: theme.textMuted,
-    fontFamily: 'Inter-Regular',
-    fontSize: 11,
-    marginBottom: 3,
+    alignItems: 'baseline',
+    gap: 10,
+    marginTop: 14,
   },
   maturityValue: {
     color: theme.text,
     fontFamily: 'Inter-Bold',
-    fontSize: 22,
+    fontSize: 24,
     letterSpacing: -0.5,
   },
   gainValue: {
-    fontFamily: 'Inter-Bold',
-    fontSize: 15,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
   },
-  gainPct: {
-    color: theme.textMuted,
-    fontFamily: 'Inter-Regular',
-    fontSize: 11,
-    marginTop: 1,
-  },
-  cardFooter: {
+  footer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderTopColor: theme.border,
-    borderTopWidth: 1,
-    paddingTop: 10,
+    alignItems: 'center',
+    marginTop: 8,
+    gap: 6,
   },
   footerText: {
     color: theme.textMuted,
     fontFamily: 'Inter-Regular',
     fontSize: 12,
   },
+  footerDot: {
+    color: theme.textMuted,
+    fontSize: 12,
+  },
   chevron: {
     position: 'absolute',
-    right: 14,
-    top: 16,
-    opacity: 0.5,
+    right: 16,
+    top: 18,
+    opacity: 0.4,
   },
   reinvestBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.primary,
-    borderRadius: 10,
-    paddingVertical: 9,
-    marginTop: 10,
+    backgroundColor: 'rgba(96,165,250,0.14)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    marginTop: 14,
     gap: 6,
   },
   reinvestText: {
-    color: theme.text,
-    fontFamily: 'Inter-Bold',
+    color: theme.primaryLight,
+    fontFamily: 'Inter-SemiBold',
     fontSize: 13,
   },
 });
