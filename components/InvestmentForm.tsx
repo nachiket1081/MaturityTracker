@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { theme } from '@/lib/theme';
 import { Input } from './Field';
 import { Investment, InvestmentCategory, Compounding } from '@/lib/supabase';
 import { addMonths, CATEGORIES, categoryMeta, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
-import { ChevronDown, Check } from 'lucide-react-native';
+import { searchInstitutions, InstitutionEntry } from '@/lib/institutions';
+import { ChevronDown, Check, Calendar, Search } from 'lucide-react-native';
 
 export interface FormValues {
   category: InvestmentCategory;
@@ -59,6 +61,9 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [datePickerVisible, setDatePickerVisible] = useState(false); // used for iOS/web modal only
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
+  const [bankSearch, setBankSearch] = useState('');
 
   useEffect(() => {
     setValues(toFormValues(initial));
@@ -72,7 +77,8 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
     const principal = parseFloat(values.principal);
     const rate = parseFloat(values.interest_rate);
     const term = parseInt(values.term_months, 10);
-    if (!isFinite(principal) || !isFinite(rate) || !isFinite(term) || term <= 0) {
+    const validStartDate = /^\d{4}-\d{2}-\d{2}$/.test(values.start_date) && !isNaN(new Date(values.start_date + 'T00:00:00').getTime());
+    if (!isFinite(principal) || !isFinite(rate) || !isFinite(term) || term <= 0 || !validStartDate) {
       return null;
     }
     const maturityDate = addMonths(values.start_date, term);
@@ -102,6 +108,48 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
       term_months: prev.term_months || String(m.defaultTermMonths),
     }));
     setPickerOpen(false);
+  };
+
+  const openDatePicker = () => {
+    const current = /^\d{4}-\d{2}-\d{2}$/.test(values.start_date)
+      ? new Date(values.start_date + 'T00:00:00')
+      : new Date();
+
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: 'date',
+        onChange: (event, selected) => {
+          if (event.type === 'set' && selected) {
+            set('start_date', selected.toISOString().slice(0, 10));
+          }
+        },
+      });
+    } else {
+      setDatePickerVisible(true);
+    }
+  };
+
+  const filteredInstitutions = useMemo(() => searchInstitutions(bankSearch), [bankSearch]);
+
+  const institutionGroups = useMemo(() => {
+    const order: InstitutionEntry['group'][] = [
+      'Public Sector Bank',
+      'Private Bank',
+      'Small Finance Bank',
+      'Foreign Bank',
+      'Post Office',
+      'NBFC / Other',
+    ];
+    return order
+      .map((g) => ({ group: g, items: filteredInstitutions.filter((i) => i.group === g) }))
+      .filter((g) => g.items.length > 0);
+  }, [filteredInstitutions]);
+
+  const pickInstitution = (name: string) => {
+    set('institution', name);
+    setBankPickerOpen(false);
+    setBankSearch('');
   };
 
   const validate = (): boolean => {
@@ -175,13 +223,62 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
         </Pressable>
       </Modal>
 
-      <Input
-        label="Institution / Bank"
-        value={values.institution}
-        error={errors.institution}
-        placeholder="e.g. HDFC Bank / Post Office"
-        onChangeText={(v) => set('institution', v)}
-      />
+      <Text style={styles.label}>Institution / Bank</Text>
+      <Pressable
+        style={[styles.dateField, errors.institution && styles.dateFieldError]}
+        onPress={() => setBankPickerOpen(true)}>
+        <Search color={theme.textMuted} size={18} />
+        <Text style={[styles.dateFieldText, !values.institution && { color: theme.textMuted }]} numberOfLines={1}>
+          {values.institution || 'Search or select a bank'}
+        </Text>
+      </Pressable>
+      {errors.institution ? <Text style={styles.errorText}>{errors.institution}</Text> : null}
+
+      <Modal visible={bankPickerOpen} transparent animationType="slide" onRequestClose={() => setBankPickerOpen(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setBankPickerOpen(false)}>
+          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Select institution</Text>
+            <View style={styles.bankSearchBox}>
+              <Search color={theme.textMuted} size={16} />
+              <TextInput
+                value={bankSearch}
+                onChangeText={setBankSearch}
+                placeholder="Search bank, post office, NBFC..."
+                placeholderTextColor={theme.textMuted}
+                style={styles.bankSearchInput}
+                autoFocus
+              />
+            </View>
+            <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled">
+              {bankSearch.trim() ? (
+                <Pressable style={styles.pickerItem} onPress={() => pickInstitution(bankSearch.trim())}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pickerItemLabel}>Use "{bankSearch.trim()}"</Text>
+                    <Text style={styles.pickerItemSub}>Not in the list? Add it as a custom entry</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+              {institutionGroups.map(({ group, items }) => (
+                <View key={group}>
+                  <Text style={styles.groupLabel}>{group}</Text>
+                  {items.map((i) => (
+                    <Pressable key={i.name} style={styles.pickerItem} onPress={() => pickInstitution(i.name)}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.pickerItemLabel}>{i.name}</Text>
+                      </View>
+                      {values.institution === i.name ? <Check color={theme.primaryLight} size={18} /> : null}
+                    </Pressable>
+                  ))}
+                </View>
+              ))}
+              {institutionGroups.length === 0 && !bankSearch.trim() ? (
+                <Text style={styles.pickerItemSub}>Start typing to search…</Text>
+              ) : null}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Input
         label={meta.principalLabel}
@@ -235,13 +332,37 @@ export function InvestmentForm({ initial, onSubmit, submitLabel }: Props) {
         </View>
       ) : null}
 
-      <Input
-        label="Start Date"
-        value={values.start_date}
-        error={errors.start_date}
-        placeholder="YYYY-MM-DD"
-        onChangeText={(v) => set('start_date', v)}
-      />
+      <Text style={styles.label}>Start Date</Text>
+      <Pressable style={[styles.dateField, errors.start_date && styles.dateFieldError]} onPress={openDatePicker}>
+        <Calendar color={theme.textMuted} size={18} />
+        <Text style={styles.dateFieldText}>
+          {/^\d{4}-\d{2}-\d{2}$/.test(values.start_date) ? formatDate(values.start_date) : 'Select a date'}
+        </Text>
+      </Pressable>
+      {errors.start_date ? <Text style={styles.errorText}>{errors.start_date}</Text> : null}
+
+      {Platform.OS !== 'android' ? (
+        <Modal visible={datePickerVisible} transparent animationType="slide" onRequestClose={() => setDatePickerVisible(false)}>
+          <Pressable style={styles.modalOverlay} onPress={() => setDatePickerVisible(false)}>
+            <View style={styles.modalSheet}>
+              <View style={styles.modalHandle} />
+              <Text style={styles.modalTitle}>Select start date</Text>
+              <DateTimePicker
+                value={/^\d{4}-\d{2}-\d{2}$/.test(values.start_date) ? new Date(values.start_date + 'T00:00:00') : new Date()}
+                mode="date"
+                display="spinner"
+                onChange={(_, selected) => {
+                  if (selected) set('start_date', selected.toISOString().slice(0, 10));
+                }}
+                themeVariant="dark"
+              />
+              <Pressable style={styles.submitBtn} onPress={() => setDatePickerVisible(false)}>
+                <Text style={styles.submitText}>Done</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+      ) : null}
 
       <Input
         label="Notes (optional)"
@@ -360,6 +481,24 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 6,
   },
+  bankSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.surface,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: theme.border,
+    marginBottom: 8,
+  },
+  bankSearchInput: {
+    flex: 1,
+    color: theme.text,
+    fontFamily: 'Inter-Regular',
+    fontSize: 14,
+  },
   pickerItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -380,6 +519,26 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
+  },
+  dateField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: theme.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
+    marginBottom: 6,
+  },
+  dateFieldError: {
+    borderColor: theme.error,
+  },
+  dateFieldText: {
+    color: theme.text,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
   },
   compoundingRow: {
     flexDirection: 'row',
