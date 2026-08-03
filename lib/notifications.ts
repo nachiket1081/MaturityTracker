@@ -72,6 +72,37 @@ async function writeStore(store: NotificationStore): Promise<void> {
   }
 }
 
+// Fires a real OS notification ~10 seconds from now — lets you verify the whole
+// pipeline (permission, channel, scheduling, delivery) without waiting for an
+// actual investment to approach maturity.
+export async function sendTestNotification(): Promise<{ ok: boolean; reason?: string }> {
+  if (Platform.OS === 'web') {
+    return { ok: false, reason: 'Test notifications only work on a native build, not web.' };
+  }
+
+  const granted = await ensurePermission();
+  if (!granted) {
+    return { ok: false, reason: 'Notification permission was not granted. Check your phone\'s app settings.' };
+  }
+
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Test reminder',
+        body: 'If you see this, MaturityTrack notifications are working.',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 10,
+        repeats: false,
+      },
+    });
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, reason: err?.message ?? 'Scheduling failed for an unknown reason.' };
+  }
+}
+
 export async function getPendingNotifications(): Promise<ScheduledNotification[]> {
   const store = await readStore();
   return store.notifications.filter((n) => !n.fired);

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '@/components/Header';
 import { theme } from '@/lib/theme';
-import { getAllNotifications, clearAllNotifications, ScheduledNotification } from '@/lib/notifications';
+import { getAllNotifications, clearAllNotifications, sendTestNotification, ScheduledNotification } from '@/lib/notifications';
 import { formatDate } from '@/lib/finance';
 import { Bell, BellRing, Mail, Trash, FileText, Shield, ChevronRight } from 'lucide-react-native';
 
@@ -47,6 +47,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [notifications, setNotifications] = useState<ScheduledNotification[]>([]);
+  const [testingNotif, setTestingNotif] = useState(false);
 
   useEffect(() => {
     readPrefs().then(setPrefs);
@@ -158,6 +159,30 @@ export default function SettingsScreen() {
               </View>
             </View>
             <ChevronRight color={theme.textMuted} size={18} />
+          </Pressable>
+          <Pressable
+            style={[styles.row, styles.notifBorder]}
+            disabled={testingNotif}
+            onPress={async () => {
+              setTestingNotif(true);
+              const result = await sendTestNotification();
+              setTestingNotif(false);
+              if (result.ok) {
+                Alert.alert('Test notification scheduled', 'You should see it in about 10 seconds — check your notification shade.');
+              } else {
+                Alert.alert('Could not send test notification', result.reason ?? 'Unknown error');
+              }
+            }}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconWrap, { backgroundColor: 'rgba(16,185,129,0.18)' }]}>
+                <BellRing color={theme.accent} size={18} />
+              </View>
+              <View>
+                <Text style={styles.rowTitle}>Send Test Notification</Text>
+                <Text style={styles.rowSub}>Fires in ~10 seconds — verifies notifications work</Text>
+              </View>
+            </View>
+            {testingNotif ? <ActivityIndicator color={theme.textMuted} size="small" /> : <ChevronRight color={theme.textMuted} size={18} />}
           </Pressable>
         </View>
 
