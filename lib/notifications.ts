@@ -32,7 +32,7 @@ Notifications.setNotificationHandler({
 
 let permissionChecked = false;
 
-async function ensurePermission(): Promise<boolean> {
+export async function ensurePermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
   const existing = await Notifications.getPermissionsAsync();

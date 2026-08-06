@@ -4,8 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Header } from '@/components/Header';
 import { InvestmentForm, FormValues } from '@/components/InvestmentForm';
 import { supabase, Investment } from '@/lib/supabase';
-import { buildInvestmentInput, maturityAmount } from '@/lib/finance';
+import { buildInvestmentInput, categoryMeta, maturityAmount } from '@/lib/finance';
 import { syncNotificationsForInvestment } from '@/lib/notifications';
+import { createInstallmentSchedule } from '@/lib/installments';
 import { theme } from '@/lib/theme';
 
 export default function AddScreen() {
@@ -61,7 +62,11 @@ export default function AddScreen() {
       .single();
     if (error) throw new Error(error.message);
     if (data) {
-      await syncNotificationsForInvestment(data as any);
+      const created = data as any;
+      await syncNotificationsForInvestment(created);
+      if (categoryMeta(created.category).isRecurring) {
+        await createInstallmentSchedule(created);
+      }
     }
     router.replace('/(tabs)/investments');
   };

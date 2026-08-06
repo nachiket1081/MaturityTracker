@@ -4,13 +4,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Stack } from 'expo-router';
 import { Header } from '@/components/Header';
 import { InvestmentForm, FormValues } from '@/components/InvestmentForm';
-import { supabase, Investment } from '@/lib/supabase';
+import { supabase, Investment, Installment } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { buildInvestmentInput, categoryMeta, daysUntil, formatCurrency, formatDate, maturityAmount, totalInvested } from '@/lib/finance';
 import { syncNotificationsForInvestment, removeNotificationsForInvestment } from '@/lib/notifications';
 import { pickReceiptImage, uploadReceipt, getReceiptSignedUrl, deleteReceipt } from '@/lib/receipts';
+import { getInstallments, setInstallmentPaid, createInstallmentSchedule } from '@/lib/installments';
 import { theme } from '@/lib/theme';
-import { ArrowLeft, Pencil, Trash2, Paperclip, X } from 'lucide-react-native';
+import { ArrowLeft, Pencil, Trash2, Paperclip, X, Check } from 'lucide-react-native';
 
 export default function InvestmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,6 +24,26 @@ export default function InvestmentDetailScreen() {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [installments, setInstallments] = useState<Installment[]>([]);
+  const [installmentsLoading, setInstallmentsLoading] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [repairing, setRepairing] = useState(false);
+
+  const handleRepairSchedule = async () => {
+    if (!inv) return;
+    setRepairing(true);
+    try {
+      await createInstallmentSchedule(inv);
+      const refreshed = await getInstallments(inv.id);
+      setInstallments(refreshed);
+      const { data } = await supabase.from('investments').select('*').eq('id', inv.id).maybeSingle();
+      if (data) setInv(data as Investment);
+    } catch (err: any) {
+      Alert.alert('Could not set up schedule', err?.message ?? 'Something went wrong');
+    } finally {
+      setRepairing(false);
+    }
+  };
 
   const fetch = useCallback(async () => {
     setLoading(true);
@@ -51,6 +72,58 @@ export default function InvestmentDetailScreen() {
       .then(setReceiptUrl)
       .catch(() => setReceiptUrl(null));
   }, [inv?.receipt_path]);
+
+  useEffect(() => {
+    if (!inv || !categoryMeta(inv.category).isRecurring) {
+      setInstallments([]);
+      return;
+    }
+    setInstallmentsLoading(true);
+    getInstallments(inv.id)
+      .then(setInstallments)
+      .finally(() => setInstallmentsLoading(false));
+  }, [inv?.id, inv?.category]);
+
+  const performToggle = async (inst: Installment) => {
+    setTogglingId(inst.id);
+    try {
+      await setInstallmentPaid(inst, !inst.paid);
+      const refreshed = await getInstallments(inst.investment_id);
+      setInstallments(refreshed);
+      // paid_installments on the investment changed — refresh so Total Invested updates too.
+      const { data } = await supabase.from('investments').select('*').eq('id', inst.investment_id).maybeSingle();
+      if (data) setInv(data as Investment);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Could not update installment');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  // Guarded confirm-then-toggle: bails immediately if a toggle is already in flight
+  // (blocks both rapid re-taps and duplicate confirmation dialogs from tap-spam).
+  const confirmToggleInstallment = (inst: Installment) => {
+    if (togglingId) return;
+    if (inst.paid) {
+      Alert.alert(
+        'Mark as unpaid?',
+        `This will undo #${inst.period_index} (${formatDate(inst.due_date)}) and reduce your Total Invested figure.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Mark unpaid', style: 'destructive', onPress: () => performToggle(inst) },
+        ]
+      );
+    } else {
+      Alert.alert(
+        'Mark as paid?',
+        `Confirm you've deposited ${formatCurrency(inst.amount)} for #${inst.period_index} (due ${formatDate(inst.due_date)}).`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Mark paid', onPress: () => performToggle(inst) },
+        ]
+      );
+    }
+  };
 
   const handleAttachReceipt = async () => {
     if (!inv || !user) return;
@@ -209,7 +282,9 @@ export default function InvestmentDetailScreen() {
                 </View>
               </View>
               <Text style={styles.institution}>{inv.institution}</Text>
-              <Text style={styles.maturityValue}>{formatCurrency(maturity)}</Text>
+              <Text style={styles.maturityValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                {formatCurrency(maturity)}
+              </Text>
               <Text style={styles.maturityLabel}>Maturity Value</Text>
             </View>
 
@@ -223,6 +298,78 @@ export default function InvestmentDetailScreen() {
               <DetailRow label="Maturity Date" value={formatDate(inv.maturity_date)} />
               <DetailRow label="Estimated Gain" value={formatCurrency(gain)} highlight />
             </View>
+
+            {meta.isRecurring ? (
+              <View style={styles.notesCard}>
+                <View style={styles.installHeader}>
+                  <Text style={styles.notesLabel}>Installment Schedule</Text>
+                  <Pressable onPress={() => router.push(`/investment/${inv.id}/installments`)}>
+                    <Text style={styles.viewAllLink}>View all →</Text>
+                  </Pressable>
+                </View>
+
+                {installmentsLoading ? (
+                  <ActivityIndicator color={theme.primaryLight} style={{ marginTop: 8 }} />
+                ) : installments.length === 0 ? (
+                  <>
+                    <Text style={styles.notesText}>
+                      No schedule found — this can happen if the investment was created before schedule
+                      tracking was set up correctly.
+                    </Text>
+                    <Pressable style={[styles.markPaidBtn, { marginTop: 12, alignSelf: 'flex-start' }]} onPress={handleRepairSchedule} disabled={repairing}>
+                      {repairing ? (
+                        <ActivityIndicator color={theme.text} size="small" />
+                      ) : (
+                        <Text style={styles.markPaidText}>Set up installment schedule</Text>
+                      )}
+                    </Pressable>
+                  </>
+                ) : (
+                  (() => {
+                    const totalCount = installments.length + 1; // +1 for opening deposit
+                    const paidCount = installments.filter((i) => i.paid).length + 1;
+                    const nextPending = installments.find((i) => !i.paid);
+                    const progress = paidCount / totalCount;
+                    return (
+                      <>
+                        <View style={styles.progressTrack}>
+                          <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+                        </View>
+                        <Text style={styles.installProgress}>{paidCount} of {totalCount} paid</Text>
+
+                        {nextPending ? (
+                          <View style={styles.nextDueRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.nextDueLabel}>
+                                Next due · #{nextPending.period_index}
+                              </Text>
+                              <Text style={styles.nextDueValue}>
+                                {formatCurrency(nextPending.amount)} on {formatDate(nextPending.due_date)}
+                              </Text>
+                            </View>
+                            <Pressable
+                              style={[styles.markPaidBtn, togglingId === nextPending.id && { opacity: 0.6 }]}
+                              disabled={togglingId === nextPending.id}
+                              onPress={() => confirmToggleInstallment(nextPending)}>
+                              {togglingId === nextPending.id ? (
+                                <ActivityIndicator color={theme.text} size="small" />
+                              ) : (
+                                <Text style={styles.markPaidText}>Mark paid</Text>
+                              )}
+                            </Pressable>
+                          </View>
+                        ) : (
+                          <View style={styles.allPaidRow}>
+                            <Check color={theme.accent} size={16} />
+                            <Text style={styles.allPaidText}>All installments paid</Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()
+                )}
+              </View>
+            ) : null}
 
             {inv.notes ? (
               <View style={styles.notesCard}>
@@ -410,6 +557,73 @@ const styles = StyleSheet.create({
     color: theme.text,
     fontFamily: 'Inter-Regular',
     fontSize: 14,
+  },
+  installHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  viewAllLink: {
+    color: theme.primaryLight,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 12,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: theme.surfaceAlt,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 6,
+    backgroundColor: theme.accent,
+    borderRadius: 3,
+  },
+  installProgress: {
+    color: theme.textMuted,
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+    marginTop: 6,
+  },
+  nextDueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 14,
+    gap: 12,
+  },
+  nextDueLabel: {
+    color: theme.textMuted,
+    fontFamily: 'Inter-Regular',
+    fontSize: 12,
+  },
+  nextDueValue: {
+    color: theme.text,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    marginTop: 2,
+  },
+  markPaidBtn: {
+    backgroundColor: theme.primary,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  markPaidText: {
+    color: theme.text,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
+  },
+  allPaidRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  allPaidText: {
+    color: theme.accent,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
   },
   errorText: {
     color: theme.error,

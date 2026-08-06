@@ -21,6 +21,10 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
   const invested = totalInvested(inv);
   const gain = maturity - invested;
   const gainPct = invested > 0 ? (gain / invested) * 100 : 0;
+  // For recurring investments (RD/PPF/SSS), "maturity − paid so far" mostly reflects
+  // installments you haven't paid yet, not actual growth — showing that as a % gain
+  // is misleading until the schedule is complete, so we hide it for these categories.
+  const showGain = !meta.isRecurring;
 
   const statusLabel = matured
     ? 'Matured'
@@ -47,11 +51,17 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
       <Text style={styles.category}>{meta.short}</Text>
 
       <View style={styles.valueRow}>
-        <Text style={styles.maturityValue}>{formatCurrency(maturity)}</Text>
-        <Text style={[styles.gainValue, { color: gain >= 0 ? theme.accent : theme.error }]}>
-          {gain >= 0 ? '+' : ''}{gainPct.toFixed(1)}%
+        <Text
+          style={styles.maturityValue}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}>
+          {formatCurrency(maturity)}
         </Text>
       </View>
+      <Text style={[styles.gainValue, { color: showGain ? (gain >= 0 ? theme.accent : theme.error) : theme.textMuted }]}>
+        {showGain ? `${gain >= 0 ? '+' : ''}${gainPct.toFixed(1)}%` : 'In progress'}
+      </Text>
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>Invested {formatCurrency(invested)}</Text>
@@ -123,8 +133,7 @@ const styles = StyleSheet.create({
   },
   valueRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 10,
+    alignItems: 'center',
     marginTop: 14,
   },
   maturityValue: {
@@ -132,10 +141,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Bold',
     fontSize: 24,
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   gainValue: {
     fontFamily: 'Inter-SemiBold',
     fontSize: 13,
+    marginTop: 2,
   },
   footer: {
     flexDirection: 'row',

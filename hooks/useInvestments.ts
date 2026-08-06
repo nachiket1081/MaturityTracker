@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, Investment } from '@/lib/supabase';
 import { syncNotificationsForInvestment, removeNotificationsForInvestment } from '@/lib/notifications';
+import { deleteInstallmentSchedule } from '@/lib/installments';
 import { useAuth } from '@/lib/auth';
 
 const CACHE_KEY = 'maturitytrack_investments_cache_v1';
@@ -72,6 +73,7 @@ export function useInvestments() {
   }, [fetchAll]);
 
   const deleteInvestment = useCallback(async (id: string) => {
+    await deleteInstallmentSchedule(id); // cancels installment reminders; DB rows cascade on delete anyway
     const { error } = await supabase.from('investments').delete().eq('id', id);
     if (error) throw new Error(error.message);
     await removeNotificationsForInvestment(id);

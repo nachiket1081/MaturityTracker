@@ -134,25 +134,42 @@ export function maturityAmount(inv: {
   }
 }
 
-// Total amount invested across the life of the instrument.
-// For lump-sum types (FD, NSC, KVP, MIS, SCSS, BOND, TBILL, OTHER) = principal.
-// For recurring types (RD, PPF, SSS) = principal * term_months (principal = monthly/annual installment).
+// Total amount invested SO FAR across the life of the instrument.
+// For lump-sum types (FD, NSC, KVP, MIS, SCSS, BOND, TBILL, OTHER) = principal (paid up front).
+// For recurring types (RD, PPF, SSS): if paid_installments is tracked, use that — it reflects
+// what's actually been deposited so far, not the full committed amount. Older investments
+// created before installment tracking existed have paid_installments = null, so they fall
+// back to the original (less accurate) full-term estimate rather than suddenly changing.
 export function totalInvested(inv: {
   category: InvestmentCategory;
   principal: number;
   term_months: number;
+  paid_installments?: number | null;
 }): number {
   switch (inv.category) {
     case 'RD':
-      // monthly installments
+      if (inv.paid_installments != null) {
+        return round2(inv.principal * inv.paid_installments);
+      }
       return round2(inv.principal * inv.term_months);
     case 'PPF':
-    case 'SSS':
-      // principal = annual contribution; number of years = term_months / 12
+    case 'SSS': {
+      if (inv.paid_installments != null) {
+        return round2(inv.principal * inv.paid_installments);
+      }
       return round2(inv.principal * Math.max(Math.round(inv.term_months / 12), 1));
+    }
     default:
       return round2(inv.principal);
   }
+}
+
+// Number of installment periods expected over the full term.
+// RD = one per month. PPF/SSS = one per year.
+export function expectedInstallmentCount(inv: { category: InvestmentCategory; term_months: number }): number {
+  if (inv.category === 'RD') return inv.term_months;
+  if (inv.category === 'PPF' || inv.category === 'SSS') return Math.max(Math.round(inv.term_months / 12), 1);
+  return 0;
 }
 
 export function buildInvestmentInput(input: Omit<InvestmentInput, 'maturity_date' | 'maturity_amount'>): InvestmentInput {

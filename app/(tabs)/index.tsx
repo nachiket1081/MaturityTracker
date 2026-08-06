@@ -90,14 +90,18 @@ export default function DashboardScreen() {
             </View>
             <Text style={styles.heroLabel}>Total Invested</Text>
           </View>
-          <Text style={styles.heroValue}>{formatCurrency(totals.invested)}</Text>
+          <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {formatCurrency(totals.invested)}
+          </Text>
           <View style={styles.heroDivider} />
           <View style={styles.heroSubRow}>
             <View style={styles.heroSubItem}>
               <TrendingUp color={theme.accent} size={16} />
               <View style={{ marginLeft: 8 }}>
                 <Text style={styles.heroSubLabel}>Maturity Value</Text>
-                <Text style={styles.heroSubValue}>{formatCurrency(totals.maturity)}</Text>
+                <Text style={styles.heroSubValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {formatCurrency(totals.maturity)}
+                </Text>
               </View>
             </View>
             <View style={styles.heroSubItem}>

@@ -103,7 +103,9 @@ export default function InvestmentsScreen() {
           <View style={styles.summaryRow}>
             <View>
               <Text style={styles.summaryLabel}>Total invested</Text>
-              <Text style={styles.summaryValue}>₹{Math.round(totals.totalInvested).toLocaleString('en-IN')}</Text>
+              <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            ₹{Math.round(totals.totalInvested).toLocaleString('en-IN')}
+          </Text>
             </View>
             <Pressable style={styles.exportBtn} onPress={handleExport} disabled={exporting}>
               {exporting ? <ActivityIndicator color={theme.textMuted} size="small" /> : <Download color={theme.textMuted} size={18} />}
