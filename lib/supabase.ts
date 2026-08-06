@@ -48,6 +48,7 @@ export interface Investment {
   compounding: Compounding;
   maturity_amount: number | null;
   receipt_path: string | null;
+  paid_installments: number | null;
   notes: string | null;
   user_id: string;
   created_at: string;
@@ -55,6 +56,18 @@ export interface Investment {
 }
 
 export type InvestmentInput = Omit<Investment, 'id' | 'created_at' | 'updated_at' | 'user_id'>;
+
+export interface Installment {
+  id: string;
+  investment_id: string;
+  user_id: string;
+  period_index: number;
+  due_date: string;
+  amount: number;
+  paid: boolean;
+  paid_date: string | null;
+  created_at: string;
+}
 
 export interface Profile {
   id: string;
