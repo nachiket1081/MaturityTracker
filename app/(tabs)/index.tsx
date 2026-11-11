@@ -25,12 +25,22 @@ export default function DashboardScreen() {
   const totals = useMemo(() => {
     let invested = 0;
     let maturity = 0;
+    let gain = 0;
     for (const inv of investments) {
       if (isMatured(inv)) continue; // matured investments no longer count toward active totals
-      invested += totalInvested(inv);
-      maturity += inv.maturity_amount ?? maturityAmount(inv);
+      const inv_invested = totalInvested(inv);
+      const inv_maturity = inv.maturity_amount ?? maturityAmount(inv);
+      invested += inv_invested;
+      maturity += inv_maturity;
+      // Only count "gain" for lump-sum investments or fully-paid recurring ones —
+      // for an in-progress RD/PPF/SSS, maturity − invested is mostly future
+      // installments you haven't paid yet, not actual growth.
+      const meta = categoryMeta(inv.category);
+      if (!meta.isRecurring) {
+        gain += inv_maturity - inv_invested;
+      }
     }
-    return { invested, maturity, gain: maturity - invested };
+    return { invested, maturity, gain };
   }, [investments]);
 
   const byCategory = useMemo(() => {
@@ -120,7 +130,7 @@ export default function DashboardScreen() {
                 <View key={c.meta.key} style={[styles.catCard, { borderColor: c.meta.color + '55' }]}>
                   <View style={[styles.catDot, { backgroundColor: c.meta.color }]} />
                   <Text style={styles.catLabel}>{c.meta.short}</Text>
-                  <Text style={styles.catValue}>{formatCurrency(c.maturity)}</Text>
+                  <Text style={styles.catValue}>{formatCurrency(c.invested)}</Text>
                   <Text style={styles.catCount}>{c.count} {c.count === 1 ? 'item' : 'items'}</Text>
                 </View>
               ))}

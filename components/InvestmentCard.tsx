@@ -21,9 +21,14 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
   const invested = totalInvested(inv);
   const gain = maturity - invested;
   const gainPct = invested > 0 ? (gain / invested) * 100 : 0;
-  // For recurring investments (RD/PPF/SSS), "maturity − paid so far" mostly reflects
-  // installments you haven't paid yet, not actual growth — showing that as a % gain
-  // is misleading until the schedule is complete, so we hide it for these categories.
+  // For an in-progress recurring investment (RD/PPF/SSS not yet fully paid), the
+  // "maturity value" is a projection assuming every future installment gets paid —
+  // it isn't money you currently have. Showing it as the big number reads as "you
+  // have this much" when you don't yet. So for these, show what's actually been
+  // invested as the headline instead, with maturity value as a labeled reference.
+  const inProgress = meta.isRecurring && !matured;
+  const headlineAmount = inProgress ? invested : maturity;
+  const headlineLabel = inProgress ? 'Invested so far' : null;
   const showGain = !meta.isRecurring;
 
   const statusLabel = matured
@@ -50,13 +55,14 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
 
       <Text style={styles.category}>{meta.short}</Text>
 
+      {headlineLabel ? <Text style={styles.headlineLabel}>{headlineLabel}</Text> : null}
       <View style={styles.valueRow}>
         <Text
           style={styles.maturityValue}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.7}>
-          {formatCurrency(maturity)}
+          {formatCurrency(headlineAmount)}
         </Text>
       </View>
       <Text style={[styles.gainValue, { color: showGain ? (gain >= 0 ? theme.accent : theme.error) : theme.textMuted }]}>
@@ -64,7 +70,9 @@ export function InvestmentCard({ investment: inv, onPress, onReinvest }: Props) 
       </Text>
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>Invested {formatCurrency(invested)}</Text>
+        <Text style={styles.footerText}>
+          {inProgress ? `Projected maturity ${formatCurrency(maturity)}` : `Invested ${formatCurrency(invested)}`}
+        </Text>
         <Text style={styles.footerDot}>·</Text>
         <Text style={styles.footerText}>{formatDate(inv.maturity_date)}</Text>
       </View>
@@ -130,6 +138,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
     marginLeft: 16,
+  },
+  headlineLabel: {
+    color: theme.textMuted,
+    fontFamily: 'Inter-Medium',
+    fontSize: 11,
+    marginTop: 12,
+    marginBottom: -2,
   },
   valueRow: {
     flexDirection: 'row',

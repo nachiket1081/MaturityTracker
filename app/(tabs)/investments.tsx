@@ -95,8 +95,7 @@ export default function InvestmentsScreen() {
     <View style={styles.screen}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 100 }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refetch} tintColor={theme.primaryLight} />}
-        stickyHeaderIndices={[1]}>
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refetch} tintColor={theme.primaryLight} />}>
         {/* Title + summary — flat, no boxed card */}
         <View style={styles.header}>
           <Text style={styles.title}>Investments</Text>
